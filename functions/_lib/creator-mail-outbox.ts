@@ -10,6 +10,12 @@
 export const OUTBOX_MAX_ATTEMPTS = 4;
 export const OUTBOX_RETRY_DELAYS_SECONDS = [30, 120, 300] as const;
 const KEY_LENGTH = 32;
+// Web Crypto BufferSource must use owned ArrayBuffer storage, not a possibly shared view.
+const ownedBuffer = (bytes: Uint8Array): ArrayBuffer => {
+  const buffer = new ArrayBuffer(bytes.byteLength);
+  new Uint8Array(buffer).set(bytes);
+  return buffer;
+};
 const IV_LENGTH = 12;
 const idPattern = /^[0-9a-f]{64}$/;
 const b64urlPattern = /^[A-Za-z0-9_-]+$/;
@@ -78,7 +84,7 @@ export async function sealOutboxMail(
     !/^[A-Za-z0-9_-]+$/.test(options.keyId)||
     !idPattern.test(options.associatedId))throw Error("Invalid encryption configuration");
  const iv=crypto.getRandomValues(new Uint8Array(IV_LENGTH));
- const cryptoKey=await crypto.subtle.importKey("raw",options.key,"AES-GCM",false,["encrypt"]);
+ const cryptoKey=await crypto.subtle.importKey("raw",ownedBuffer(options.key),"AES-GCM",false,["encrypt"]);
  const plaintext=encoder.encode(JSON.stringify(payload));
  const ciphertext=await crypto.subtle.encrypt({
    name:"AES-GCM",iv,additionalData:encoder.encode(options.associatedId),tagLength:128
@@ -101,8 +107,8 @@ export async function openOutboxMail(
   if(iv.length!==IV_LENGTH||ciphertext.length<17)throw Error("Invalid ciphertext");
   const key=await crypto.subtle.importKey("raw",options.key,"AES-GCM",false,["decrypt"]);
   const plaintext=await crypto.subtle.decrypt({
-   name:"AES-GCM",iv,additionalData:encoder.encode(options.associatedId),tagLength:128
-  },key,ciphertext);
+   name:"AES-GCM",iv:ownedBuffer(iv),additionalData:encoder.encode(options.associatedId),tagLength:128
+  },key,ownedBuffer(ciphertext));
   const value=JSON.parse(decoder.decode(plaintext)) as MailPayload;
   validateOutboxPayload(value);
   return value;
