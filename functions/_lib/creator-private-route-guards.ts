@@ -54,18 +54,42 @@ export async function privateAuthorized(ctx:PrivateCtx):Promise<boolean>{
     typeof supplied!=="string"||supplied.length<32||supplied.length>256)return false;
  return fixedTimeEquals(secret,supplied);
 }
+/**
+ * Hard byte limit while streaming, not after request.text() has already
+ * buffered an attacker-controlled body. Do not retain oversized chunks.
+ */
 export async function readJson(ctx:PrivateCtx,maxBytes:number):Promise<Record<string,unknown>|null>{
+ if(!Number.isSafeInteger(maxBytes)||maxBytes<1)return null;
  const ct=ctx.request.headers.get("content-type")||"";
  if(!/^application\/json(?:\s*;|$)/i.test(ct))return null;
+ const encoding=ctx.request.headers.get("content-encoding");
+ if(encoding&&encoding.toLowerCase().trim()!=="identity")return null;
  const length=ctx.request.headers.get("content-length");
- if(length!==null&&(+length>maxBytes||!Number.isFinite(+length)))return null;
+ if(length!==null&&(!/^[0-9]+$/.test(length)||Number(length)>maxBytes))return null;
+ const reader=ctx.request.body?.getReader();
+ if(!reader)return null;
+ const chunks:Uint8Array[]=[];
+ let total=0;
  try{
-  const body=await ctx.request.text();
-  if(new TextEncoder().encode(body).length>maxBytes)return null;
-  const result=JSON.parse(body);
+  while(true){
+   const {done,value}=await reader.read();
+   if(done)break;
+   total+=value.byteLength;
+   if(total>maxBytes){
+    // Cancel an oversized stream before buffering any more bytes.
+    void reader.cancel().catch(()=>{});
+    return null;
+   }
+   chunks.push(value);
+  }
+  const bytes=new Uint8Array(total);
+  let offset=0;
+  for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.byteLength;}
+  const result=JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(bytes));
   if(!result||typeof result!=="object"||Array.isArray(result))return null;
   return result as Record<string,unknown>;
  }catch{return null;}
+ finally{reader.releaseLock();}
 }
 export function decodedAES(env:PrivateEnv):Uint8Array|null{
  const v=env.RMP_OUTBOX_KEY_B64URL;
