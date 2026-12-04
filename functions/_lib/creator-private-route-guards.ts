@@ -27,9 +27,9 @@ const allowedHost=(host:string)=>host==="rmpworks.com"||host==="www.rmpworks.com
 function sameOrigin(request:Request):boolean{
  try{
   const url=new URL(request.url),origin=request.headers.get("origin");
-  if(!origin||url.protocol!=="https:"||!allowedHost(url.hostname))return false;
+  if(!origin||url.protocol!=="https:"||url.port!==""||!allowedHost(url.hostname))return false;
   const provided=new URL(origin);
-  return provided.origin===url.origin&&provided.protocol==="https:";
+  return provided.origin===url.origin&&provided.protocol==="https:"&&provided.port==="";
  }catch{return false;}
 }
 async function fixedTimeEquals(a:string,b:string):Promise<boolean>{
