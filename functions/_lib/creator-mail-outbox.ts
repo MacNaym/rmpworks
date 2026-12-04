@@ -105,7 +105,7 @@ export async function openOutboxMail(
   const iv=fromBase64Url(envelope.iv);
   const ciphertext=fromBase64Url(envelope.ciphertext);
   if(iv.length!==IV_LENGTH||ciphertext.length<17)throw Error("Invalid ciphertext");
-  const key=await crypto.subtle.importKey("raw",options.key,"AES-GCM",false,["decrypt"]);
+  const key=await crypto.subtle.importKey("raw",ownedBuffer(options.key),"AES-GCM",false,["decrypt"]);
   const plaintext=await crypto.subtle.decrypt({
    name:"AES-GCM",iv:ownedBuffer(iv),additionalData:encoder.encode(options.associatedId),tagLength:128
   },key,ownedBuffer(ciphertext));
