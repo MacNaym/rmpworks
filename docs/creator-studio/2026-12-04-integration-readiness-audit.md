@@ -62,5 +62,22 @@ No B2B sponsor marketplace, advanced Pro Plus analytics, AI-heavy pipeline expan
 - #74 private Pages Functions routes (57/57 offline reported).
 - #75 static preflight, local key draft generator and environment inventory (**unverified local build/tests in issue at audit time**).
 
+
+## I0 first-pass changed-file inventory (2026-12-04)
+GitHub PR changed-file metadata was inspected for #55–#75. Important runtime entry points and families:
+
+| PRs | Main code family | Integration treatment |
+| --- | --- | --- |
+| #55–#57 | `creator-token-consumer.ts`, `creator-token-issuer.ts`, `creator-atomic-lead-challenge.ts` | Historical SQL proposal plus token issuance; verify against **already applied** B11 schema |
+| #58–#60 | `creator-mail-outbox.ts`, `creator-outbox-db.ts`, `creator-outbox-worker.ts` | Durable encrypted outbox; #59 and #60 both touch DB adapter, review source diffs before combining |
+| #61–#67 | Hostinger SMTP session, Cloudflare channel and isolated diagnostics | Optional investigation path. **Do not accidentally deploy diagnostics** into public Pages; Resend is already proven for one controlled email |
+| #68–#70 | `creator-resend-http-transport.ts`, `creator-resend-outbox-dispatch.ts`, one-shot mail script | Preferred candidate delivery route; do not rerun the previous one-shot smoke test |
+| #71–#72 | PostgreSQL validation scripts and production-applied B11 migration | Review actual current SQL/grants read-only; **no migration replay** |
+| #73 | `creator-lead-workflow.ts` | Private server-only workflow, not publicly wired |
+| #74 | Three `functions/api/creator-private-*.ts` routes + route guards | Potential network-facing attack surface; verify URL reachability, binding, origin/operator authentication, rate limiting, and fail-closed behavior before any deploy |
+| #75 | `check-b12-2-private-pages.mjs`, key generator, tsconfig and ignored local secret drafts | Execute safe static preflight/build on the exact branch SHA; don't generate or copy secrets unless needed and explicitly approved |
+
+**Dependency conclusion:** #55–#75 are stacked changes with overlapping source; merging each PR blindly is unsafe. First obtain a clean composite diff and test it separately. The owner has authorized work on the project, **not** opening public endpoints or production credential provisioning. The SMTP diagnostic branch is not part of the minimum Resend-based pilot funnel unless a new technical need is demonstrated.
+
 ## Important distinction
 Offline PASS != actual Cloudflare runtime PASS; applied DB migration != activated public site; delivered single controlled email != general-purpose creator email delivery. This audit introduces documentation only and authorizes no release.
