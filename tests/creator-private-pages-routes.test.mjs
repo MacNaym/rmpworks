@@ -49,6 +49,40 @@ test("JSON request input bounded and only objects allowed",async()=>{
  assert.equal(await readJson(ctx({hello:"world"}),5),null);
  assert.equal(await readJson(ctx({hello:"world"},{headers:{"content-type":"text/plain"}}),1024),null);
 });
+test("streamed JSON hard limit rejects oversized bodies without waiting for completion",async()=>{
+ const endless=new ReadableStream({
+  pull(controller){controller.enqueue(new Uint8Array(4096));}
+ });
+ const request=new Request("https://rmpworks.com/api/creator-private-lead-intake",{
+  method:"POST",headers:{"content-type":"application/json"},
+  body:endless,duplex:"half"
+ });
+ const result=await readJson({request,env},256);
+ assert.equal(result,null);
+});
+test("chunked JSON exactly at byte limit remains accepted",async()=>{
+ const payload=JSON.stringify({name:"é",ok:true});
+ const bytes=new TextEncoder().encode(payload);
+ const request=new Request("https://rmpworks.com/api/creator-private-lead-intake",{
+  method:"POST",headers:{"content-type":"application/json"},
+  body:new ReadableStream({start(controller){
+   controller.enqueue(bytes.subarray(0,7));
+   controller.enqueue(bytes.subarray(7));
+   controller.close();
+  }}),duplex:"half"
+ });
+ assert.deepEqual(await readJson({request,env},bytes.length),{name:"é",ok:true});
+});
+test("malformed length, unsupported compression and invalid UTF-8 fail closed",async()=>{
+ assert.equal(await readJson(ctx({ok:true},{headers:{"content-length":"-1"}}),512),null);
+ assert.equal(await readJson(ctx({ok:true},{headers:{"content-length":"2e3"}}),512),null);
+ assert.equal(await readJson(ctx({ok:true},{headers:{"content-encoding":"gzip"}}),512),null);
+ const invalid=new Request("https://rmpworks.com/api/creator-private-lead-intake",{
+  method:"POST",headers:{"content-type":"application/json"},
+  body:new Uint8Array([0x7b,0x22,0x80,0x22,0x3a,0x31,0x7d])
+ });
+ assert.equal(await readJson({request:invalid,env},512),null);
+});
 test("AES and Supabase bindings fail closed without private secrets",()=>{
  assert.equal(decodedAES(env).length,32);
  assert.equal(decodedAES({...env,RMP_OUTBOX_KEY_B64URL:"bad"}),null);
