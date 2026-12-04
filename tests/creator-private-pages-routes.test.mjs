@@ -32,6 +32,14 @@ test("untrusted URL host and HTTP scheme fail closed",async()=>{
  assert.equal(await privateAuthorized(ctx({},{url:"https://fake.example/api/creator-private-lead-intake",origin:"https://fake.example"})),false);
  assert.equal(await privateAuthorized(ctx({},{url:"http://rmpworks.com/api/creator-private-lead-intake",origin:"http://rmpworks.com"})),false);
 });
+test("nonstandard HTTPS ports are never accepted for private operator routes",async()=>{
+ assert.equal(await privateAuthorized(ctx({},{url:"https://rmpworks.com:8443/api/creator-private-lead-intake",origin:"https://rmpworks.com:8443"})),false);
+ assert.equal(await privateAuthorized(ctx({},{url:"https://rmpworks.pages.dev:8443/api/creator-private-lead-intake",origin:"https://rmpworks.pages.dev:8443"})),false);
+ assert.equal(await privateAuthorized(ctx({},{url:"https://rmpworks.com/api/creator-private-lead-intake",origin:"https://rmpworks.com:8443"})),false);
+});
+test("valid credentials still reject unsupported HTTP methods",async()=>{
+ assert.equal(await privateAuthorized(ctx({}, {method:"GET"})),false);
+});
 test("trusted production and preview host and secret pass",async()=>{
  assert.equal(await privateAuthorized(ctx({})),true);
  assert.equal(await privateAuthorized(ctx({},{url:"https://rmpworks.pages.dev/api/test",origin:"https://rmpworks.pages.dev"})),true);
